@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>水果數學樂園</title>
+    <!-- 載入 Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* 設定字體和基礎樣式 */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f0fdf4; /* 淺綠色背景 */
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        /* App 主容器：在寬螢幕上居中，避免內容過長 */
+        #app {
+            max-width: 500px;
+            width: 100%;
+        }
+        .canvas-container {
+            /* 調整高度以確保內容不溢出 */
+            height: 250px; 
+        }
+        #mathCanvas {
+            border-radius: 1rem;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+        }
+        /* 按鈕基礎樣式 */
+        .btn {
+            @apply px-4 py-3 rounded-xl font-bold transition duration-300 transform shadow-lg hover:shadow-xl active:scale-95 text-lg;
+        }
+        /* 讓數字輸入框更大，並確保在小螢幕上不溢出 */
+        #answerInput {
+            -moz-appearance: textfield; /* 移除 Firefox 箭頭 */
+            @apply w-full;
+        }
+        #answerInput::-webkit-outer-spin-button,
+        #answerInput::-webkit-inner-spin-button {
+            -webkit-appearance: none; /* 移除 Chrome/Safari 箭頭 */
+            margin: 0;
+        }
+        /* 統計彈出視窗樣式 */
+        .modal {
+            @apply fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50;
+        }
+        .modal-content {
+            @apply bg-white p-6 rounded-2xl shadow-2xl max-w-sm w-full transform transition-all duration-300 scale-100;
+        }
+    </style>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        'primary-green': '#10b981',
+                        'secondary-yellow': '#facc15',
+                        'tertiary-red': '#ef4444',
+                        'bg-light': '#f0fdf4',
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="p-4">
+    <div id="app" class="bg-white p-6 md:p-8 rounded-3xl shadow-2xl border-4 border-primary-green/50">
+        <h1 class="text-3xl md:text-4xl font-black text-center text-primary-green mb-6">
+            <span class="text-secondary-yellow">🍎</span> 水果數學樂園 <span class="text-secondary-yellow">🍇</span>
+        </h1>
+
+        <!-- 模式選擇介面 -->
+        <div id="modeSelection" class="text-center">
+            <p class="text-xl md:text-2xl font-semibold mb-6 text-gray-700">選擇你想練習的模式：</p>
+            <div class="space-y-4">
+                <button onclick="startGame('multiplication')" class="btn w-full bg-secondary-yellow text-gray-800 hover:bg-yellow-500">
+                   ✖️ 乘法高手 (九九乘法)
+                </button>
+                <button onclick="startGame('addition')" class="btn w-full bg-primary-green text-white hover:bg-emerald-600">
+                    ➕ 加法小天才
+                </button>
+                <button onclick="startGame('subtraction')" class="btn w-full bg-tertiary-red text-white hover:bg-red-500">
+                    ➖ 減法小超人
+                </button>
+                <button onclick="startErrorPractice()" class="btn w-full bg-blue-500 text-white hover:bg-blue-600 border-2 border-blue-700 mt-6">
+                    📚 先前錯誤練習區
+                </button>
+                <p id="errorCount" class="text-sm text-gray-500 pt-2">目前累積 0 筆錯誤</p>
+            </div>
+        </div>
+
+        <!-- 遊戲介面 -->
+        <div id="gameScreen" class="hidden text-center">
+            <div class="flex justify-start items-center mb-4">
+                <button onclick="showModeSelection()" class="text-sm text-gray-500 hover:text-gray-700 transition duration-150 flex items-center">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 15l-3-3m0 0l3-3m-3 3h8m-9 1a9 9 0 110-18 9 9 0 010 18z" />
+                    </svg>
+                    返回主選單
+                </button>
+            </div>
+
+            <p id="modeTitle" class="text-2xl font-bold text-gray-800 mb-4"></p>
+            
+            <!-- 視覺化畫布區域：固定高度容器 -->
+            <div class="mb-4 p-2 bg-bg-light rounded-2xl border border-primary-green/30 canvas-container flex justify-center items-center">
+                <canvas id="mathCanvas" class="w-full h-full"></canvas>
+            </div>
+            
+            <!-- 數學題目 -->
+            <p id="equationText" class="text-5xl font-extrabold text-gray-900 mb-4 transition-colors duration-300"></p>
+
+            <!-- 輸入與檢查區域：替換檢查鈕為老師圖標 -->
+            <div class="flex flex-col md:flex-row gap-3 justify-center items-center">
+                <input type="number" id="answerInput" placeholder="請輸入答案"
+                       class="p-3 text-2xl border-4 border-secondary-yellow rounded-xl text-center font-bold focus:ring-4 focus:ring-secondary-yellow/50 outline-none transition duration-150 w-full md:w-48"
+                       onkeyup="if(event.key === 'Enter') checkAnswer()">
+                
+                <button onclick="checkAnswer()" id="checkBtn"
+                        class="btn bg-primary-green text-white w-full md:w-32 flex items-center justify-center space-x-2">
+                    <!-- 老師圖標 (SVG) -->
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
+                    </svg>
+                    <span>老師，檢查！</span>
+                </button>
+            </div>
+
+            <!-- 訊息提示區域 (保持，用於非模態的輔助訊息) -->
+            <div id="messageBox" class="mt-4 p-3 rounded-xl font-bold text-lg hidden transition duration-300">
+            </div>
+        </div>
+    </div>
+    
+    <!-- 統計回饋彈出視窗 (Modal) -->
+    <div id="feedbackModal" class="modal hidden">
+        <div class="modal-content text-center">
+            <div id="feedbackIcon" class="text-7xl mb-4"></div>
+            <p id="feedbackMessage" class="text-2xl font-bold mb-2"></p>
+            
+            <!-- 新增正確答案顯示區域 -->
+            <p id="correctAnswerDisplay" class="text-xl text-gray-700 font-semibold mb-4 hidden">
+                正確答案是: <span class="text-primary-green text-3xl font-extrabold"></span>
+            </p>
+            
+            <div class="p-4 bg-gray-100 rounded-lg mb-6">
+                <p class="text-lg font-semibold text-gray-700 mb-2">本次練習統計 (答題數)</p>
+                <div class="flex justify-around items-center">
+                    <div class="text-center text-primary-green">
+                        <p class="text-4xl">😊</p>
+                        <p class="font-bold text-xl" id="statCorrect">0</p>
+                        <p class="text-sm">答對</p>
+                    </div>
+                    <div class="text-center text-tertiary-red">
+                        <p class="text-4xl">😢</p>
+                        <p class="font-bold text-xl" id="statIncorrect">0</p>
+                        <p class="text-sm">答錯</p>
+                    </div>
+                </div>
+            </div>
+
+            <button onclick="continueGame()" class="btn w-full bg-blue-500 text-white hover:bg-blue-600">
+                繼續下一題！
+            </button>
+        </div>
+    </div>
+
+    <script>
+        // 全域變數
+        let currentMode = '';
+        let num1 = 0;
+        let num2 = 0;
+        let correctAnswer = 0;
+        let fruitColor = '';
+        let fruitEmoji = '';
+        let isErrorPractice = false;
+        let errorQueue = [];
+        // 統計變數
+        let correctCount = 0;
+        let incorrectCount = 0;
+        
+        // DOM 元素
+        const modeSelection = document.getElementById('modeSelection');
+        const gameScreen = document.getElementById('gameScreen');
+        const modeTitle = document.getElementById('modeTitle');
+        const equationText = document.getElementById('equationText');
+        const answerInput = document.getElementById('answerInput');
+        const messageBox = document.getElementById('messageBox');
+        const canvas = document.getElementById('mathCanvas');
+        const ctx = canvas.getContext('2d');
+        const errorCountDisplay = document.getElementById('errorCount');
+        const feedbackModal = document.getElementById('feedbackModal');
+        const feedbackIcon = document.getElementById('feedbackIcon');
+        const feedbackMessage = document.getElementById('feedbackMessage');
+        const statCorrect = document.getElementById('statCorrect');
+        const statIncorrect = document.getElementById('statIncorrect');
+        const correctAnswerDisplay = document.getElementById('correctAnswerDisplay');
+
+
+        // ==== 錯誤儲存 (使用 localStorage) ====
+
+        function loadErrorLog() {
+            try {
+                const log = localStorage.getItem('mathErrorLog');
+                return log ? JSON.parse(log) : [];
+            } catch (e) {
+                console.error("無法讀取錯誤紀錄:", e);
+                return [];
+            }
+        }
+
+        function saveError(mode, n1, n2, ans) {
+            const errorLog = loadErrorLog();
+            errorLog.unshift({ mode: mode, num1: n1, num2: n2, correct: ans });
+            
+            try {
+                localStorage.setItem('mathErrorLog', JSON.stringify(errorLog.slice(0, 50)));
+                updateErrorCount();
+            } catch (e) {
+                console.error("無法儲存錯誤紀錄:", e);
+            }
+        }
+        
+        function updateErrorCount() {
+            const errorLog = loadErrorLog();
+            errorCountDisplay.textContent = `目前累積 ${errorLog.length} 筆錯誤`;
+        }
+
+        function removeErrorFromLog(n1, n2, mode) {
+            let newLog = loadErrorLog();
+            const index = newLog.findIndex(item => item.num1 === n1 && item.num2 === n2 && item.mode === mode);
+            if (index > -1) {
+                newLog.splice(index, 1);
+                localStorage.setItem('mathErrorLog', JSON.stringify(newLog));
+                updateErrorCount();
+            }
+        }
+
+        // ==== 遊戲流程控制 ====
+
+        function showModeSelection() {
+            modeSelection.classList.remove('hidden');
+            gameScreen.classList.add('hidden');
+            messageBox.classList.add('hidden');
+            answerInput.value = '';
+            isErrorPractice = false;
+            errorQueue = [];
+            
+            // 重置統計數據
+            correctCount = 0;
+            incorrectCount = 0;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            updateCanvasSize(); 
+            updateErrorCount();
+            
+            // 確保模態框按鈕重置為預設
+            document.querySelector('#feedbackModal button').onclick = continueGame; 
+            document.querySelector('#feedbackModal button').textContent = '繼續下一題！';
+        }
+
+        function startGame(mode) {
+            currentMode = mode;
+            modeSelection.classList.add('hidden');
+            gameScreen.classList.remove('hidden');
+            
+            switch (mode) {
+                case 'multiplication':
+                    modeTitle.textContent = '✖️ 乘法高手 (九九乘法)';
+                    fruitColor = '#ef4444'; 
+                    fruitEmoji = '🍎';
+                    break;
+                case 'addition':
+                    modeTitle.textContent = '➕ 加法小天才';
+                    fruitColor = '#22c55e'; 
+                    fruitEmoji = '🍏';
+                    break;
+                case 'subtraction':
+                    modeTitle.textContent = '➖ 減法小超人';
+                    fruitColor = '#f97316'; 
+                    fruitEmoji = '🍊';
+                    break;
+            }
+            
+            // 重置本回合統計
+            correctCount = 0;
+            incorrectCount = 0;
+
+            isErrorPractice = false;
+            generateNewProblem();
+            answerInput.focus();
+        }
+
+        function startErrorPractice() {
+            const errorLog = loadErrorLog();
+            if (errorLog.length === 0) {
+                messageBox.className = 'mt-4 p-3 rounded-xl font-bold text-lg bg-green-100 text-green-800';
+                messageBox.textContent = '🎉 太棒了！目前沒有錯誤紀錄！';
+                messageBox.classList.remove('hidden');
+                return;
+            }
+
+            errorQueue = errorLog.slice(); 
+            isErrorPractice = true;
+            modeTitle.textContent = '📚 先前錯誤練習區 (共 ' + errorQueue.length + ' 題)';
+            
+            modeSelection.classList.add('hidden');
+            gameScreen.classList.remove('hidden');
+            
+            // 重置本回合統計
+            correctCount = 0;
+            incorrectCount = 0;
+
+            loadNextErrorProblem();
+            answerInput.focus();
+        }
+
+        function loadNextErrorProblem() {
+            if (errorQueue.length === 0) {
+                showFinalErrorPracticeModal();
+                return;
+            }
+
+            const problem = errorQueue.shift(); 
+            currentMode = problem.mode;
+            num1 = problem.num1;
+            num2 = problem.num2;
+            correctAnswer = problem.correct;
+
+            switch (currentMode) {
+                case 'multiplication':
+                    fruitColor = '#ef4444'; fruitEmoji = '🍎'; 
+                    equationText.textContent = `${num1} × ${num2} = ?`;
+                    drawMultiplication(num1, num2);
+                    break;
+                case 'addition':
+                    fruitColor = '#22c55e'; fruitEmoji = '🍏'; 
+                    equationText.textContent = `${num1} + ${num2} = ?`;
+                    drawAddition(num1, num2);
+                    break;
+                case 'subtraction':
+                    fruitColor = '#f97316'; fruitEmoji = '🍊'; 
+                    equationText.textContent = `${num1} - ${num2} = ?`;
+                    drawSubtraction(num1, num2);
+                    break;
+            }
+            
+            messageBox.classList.add('hidden');
+            answerInput.value = '';
+        }
+
+        function generateNewProblem() {
+            messageBox.classList.add('hidden');
+            answerInput.value = '';
+            
+            switch (currentMode) {
+                case 'multiplication':
+                    num1 = Math.floor(Math.random() * 8) + 2; 
+                    num2 = Math.floor(Math.random() * 8) + 2; 
+                    correctAnswer = num1 * num2;
+                    equationText.textContent = `${num1} × ${num2} = ?`;
+                    drawMultiplication(num1, num2);
+                    break;
+                case 'addition':
+                    num1 = Math.floor(Math.random() * 15) + 1;
+                    num2 = Math.floor(Math.random() * (25 - num1)) + 1;
+                    correctAnswer = num1 + num2;
+                    equationText.textContent = `${num1} + ${num2} = ?`;
+                    drawAddition(num1, num2);
+                    break;
+                case 'subtraction':
+                    num1 = Math.floor(Math.random() * 15) + 10; 
+                    num2 = Math.floor(Math.random() * (num1 - 1)) + 1;
+                    correctAnswer = num1 - num2;
+                    equationText.textContent = `${num1} - ${num2} = ?`;
+                    drawSubtraction(num1, num2);
+                    break;
+            }
+        }
+
+        function checkAnswer() {
+            const userAnswer = parseInt(answerInput.value);
+            
+            if (isNaN(userAnswer)) {
+                showMessage('請輸入一個數字喔！');
+                return;
+            }
+
+            if (userAnswer === correctAnswer) {
+                correctCount++;
+                showFeedbackModal(true, correctAnswer);
+                
+                if (isErrorPractice) {
+                    removeErrorFromLog(num1, num2, currentMode);
+                }
+            } else {
+                incorrectCount++;
+                showFeedbackModal(false, correctAnswer);
+                
+                if (!isErrorPractice) {
+                    saveError(currentMode, num1, num2, correctAnswer);
+                }
+            }
+        }
+
+        /**
+         * 顯示統計和回饋模態框
+         * @param {boolean} isCorrect - 答案是否正確
+         * @param {number} correctAns - 正確答案數值
+         */
+        function showFeedbackModal(isCorrect, correctAns) {
+            if (isCorrect) {
+                feedbackIcon.innerHTML = '😊';
+                feedbackMessage.textContent = '🎉 太棒了！答對了！';
+                correctAnswerDisplay.classList.add('hidden');
+            } else {
+                feedbackIcon.innerHTML = '😢';
+                feedbackMessage.textContent = '🤔 錯了喔！請再數數看！';
+                
+                // 顯示正確答案
+                correctAnswerDisplay.querySelector('span').textContent = correctAns;
+                correctAnswerDisplay.classList.remove('hidden');
+            }
+            
+            // 更新統計圖表
+            statCorrect.textContent = correctCount;
+            statIncorrect.textContent = incorrectCount;
+            
+            // 顯示模態框
+            feedbackModal.classList.remove('hidden');
+            answerInput.value = ''; 
+            document.getElementById('checkBtn').disabled = true; 
+        }
+        
+        /**
+         * 隱藏模態框並繼續遊戲流程
+         */
+        function continueGame() {
+            feedbackModal.classList.add('hidden');
+            document.getElementById('checkBtn').disabled = false;
+            
+            // 確保模態框按鈕重置為預設
+            document.querySelector('#feedbackModal button').onclick = continueGame; 
+            document.querySelector('#feedbackModal button').textContent = '繼續下一題！';
+            
+            if (isErrorPractice) {
+                loadNextErrorProblem();
+            } else {
+                generateNewProblem();
+            }
+            answerInput.focus();
+        }
+
+        /**
+         * 錯誤練習結束時的最終模態框
+         */
+        function showFinalErrorPracticeModal() {
+            feedbackIcon.innerHTML = '🏆';
+            feedbackMessage.textContent = '恭喜！所有錯誤都複習完畢！';
+            
+            statCorrect.textContent = correctCount;
+            statIncorrect.textContent = incorrectCount;
+            correctAnswerDisplay.classList.add('hidden'); // 隱藏答案顯示
+
+            feedbackModal.classList.remove('hidden');
+            document.getElementById('checkBtn').disabled = true;
+            document.querySelector('#feedbackModal button').onclick = showModeSelection; 
+            document.querySelector('#feedbackModal button').textContent = '回到主選單';
+        }
+
+        function showMessage(message) {
+            messageBox.textContent = message;
+            messageBox.className = 'mt-4 p-3 rounded-xl font-bold text-lg bg-red-100 text-red-800';
+            messageBox.classList.remove('hidden');
+        }
+
+        // ==== 畫布繪圖邏輯 (Fruits Visualization) - 保持不變 ====
+        
+        const PADDING_RATIO = 0.3; 
+        const MARGIN = 10; 
+
+        function updateCanvasSize() {
+            const container = canvas.parentElement;
+            canvas.width = container.clientWidth;
+            canvas.height = container.clientHeight;
+        }
+
+        function calculateLayout(totalFruits, containerWidth, containerHeight, isMultiplication = false, rows = 0, cols = 0) {
+            
+            let finalRows, finalCols;
+
+            if (isMultiplication) {
+                finalRows = rows;
+                finalCols = cols;
+            } else {
+                const MAX_COLS_LIMIT = 10; 
+                finalCols = Math.min(totalFruits, MAX_COLS_LIMIT);
+                finalRows = Math.ceil(totalFruits / finalCols);
+            }
+            
+            const usableWidth = containerWidth - 2 * MARGIN;
+            const usableHeight = containerHeight - 2 * MARGIN;
+
+            const maxCellWidthW = usableWidth / finalCols;
+            const maxRadiusW = (maxCellWidthW / 2) / (1 + PADDING_RATIO);
+
+            const maxCellHeightH = usableHeight / finalRows;
+            const maxRadiusH = (maxCellHeightH / 2) / (1 + PADDING_RATIO);
+
+            let radius = Math.floor(Math.min(maxRadiusW, maxRadiusH));
+            
+            radius = Math.max(5, Math.min(25, radius));
+            
+            return {
+                radius: radius,
+                rows: finalRows,
+                cols: finalCols
+            };
+        }
+
+        function drawSingleFruit(x, y, radius, color, isCrossed = false) {
+            ctx.beginPath();
+            ctx.arc(x, y, radius, 0, Math.PI * 2);
+            ctx.fillStyle = color;
+            ctx.fill();
+            ctx.strokeStyle = '#333';
+            ctx.lineWidth = 1;
+            ctx.stroke();
+
+            ctx.fillStyle = '#16a34a'; 
+            ctx.fillRect(x - radius / 5, y - radius - 2, radius / 2, 3);
+
+            if (isCrossed) {
+                ctx.strokeStyle = '#000000';
+                ctx.lineWidth = Math.max(2, radius / 8); 
+                ctx.beginPath();
+                ctx.moveTo(x - radius + 3, y - radius + 3);
+                ctx.lineTo(x + radius - 3, y + radius - 3);
+                ctx.moveTo(x + radius - 3, y - radius + 3);
+                ctx.lineTo(x - radius + 3, y + radius - 3);
+                ctx.stroke();
+            }
+        }
+
+        function drawFruitLayout(groups, crossedCount = [], operator = null) {
+            updateCanvasSize();
+            const containerWidth = canvas.width;
+            const containerHeight = canvas.height;
+            ctx.clearRect(0, 0, containerWidth, containerHeight);
+            
+            const totalFruits = groups.reduce((sum, count) => sum + count, 0);
+            if (totalFruits === 0) return;
+
+            const isMultiplication = operator === '×';
+            const rows = isMultiplication ? groups.length : 0;
+            const cols = isMultiplication ? groups[0] || 1 : 0;
+
+            const layout = calculateLayout(totalFruits, containerWidth, containerHeight, isMultiplication, rows, cols);
+            const radius = layout.radius;
+            const spacing = radius * PADDING_RATIO;
+            const cellWidth = 2 * radius + spacing;
+
+            const requiredWidth = layout.cols * cellWidth - spacing;
+            const requiredHeight = layout.rows * cellWidth - spacing + (groups.length > 1 && operator === '+' ? 40 : 0);
+
+            let startX = (containerWidth - requiredWidth) / 2;
+            let currentY = (containerHeight - requiredHeight) / 2;
+            
+            groups.forEach((count, groupIndex) => {
+                let currentX = startX;
+
+                for (let i = 0; i < count; i++) {
+                    const x = currentX + radius;
+                    const y = currentY + radius;
+                    
+                    const isCrossed = crossedCount[groupIndex] && crossedCount[groupIndex] > i;
+                    drawSingleFruit(x, y, radius, fruitColor, isCrossed);
+
+                    currentX += cellWidth;
+
+                    if (isMultiplication && (i + 1) % cols === 0 && i < count - 1) {
+                        currentY += cellWidth;
+                        currentX = startX; 
+                    } 
+                    if (!isMultiplication && (i + 1) % layout.cols === 0 && i < count - 1) {
+                         currentY += cellWidth;
+                         currentX = startX; 
+                    }
+                }
+                currentY += cellWidth;
+
+                if (operator === '+' && groupIndex < groups.length - 1) {
+                    ctx.font = 'bold 30px Inter';
+                    ctx.fillStyle = '#10b981'; 
+                    ctx.textAlign = 'center';
+                    ctx.fillText(operator, containerWidth / 2, currentY + 10);
+                    currentY += 40; 
+                }
+            });
+        }
+
+
+        function drawMultiplication(rows, cols) {
+            const groups = Array(rows).fill(cols);
+            drawFruitLayout(groups, [], '×'); 
+            messageBox.className = 'mt-4 p-3 rounded-xl font-bold text-sm bg-gray-100 text-gray-700';
+            messageBox.textContent = `這題是 ${rows} 組 ${fruitEmoji}，每組 ${cols} 顆。`;
+            messageBox.classList.remove('hidden');
+        }
+        
+        function drawAddition(numA, numB) {
+            drawFruitLayout([numA, numB], [], '+');
+            messageBox.className = 'mt-4 p-3 rounded-xl font-bold text-sm bg-gray-100 text-gray-700';
+            messageBox.textContent = `這題是 ${numA} 顆 ${fruitEmoji}，再加上 ${numB} 顆 ${fruitEmoji}。`;
+            messageBox.classList.remove('hidden');
+        }
+
+        function drawSubtraction(numA, numB) {
+            drawFruitLayout([numA], [numB], null);
+            messageBox.className = 'mt-4 p-3 rounded-xl font-bold text-sm bg-gray-100 text-gray-700';
+            messageBox.textContent = `這題是 ${numA} 顆 ${fruitEmoji}，吃掉 ${numB} 顆 (有叉叉的)。`;
+            messageBox.classList.remove('hidden');
+        }
+
+        // ==== 初始化與響應式處理 ====
+        
+        const redrawGame = () => {
+            if (gameScreen && !gameScreen.classList.contains('hidden') && currentMode) {
+                if (currentMode === 'multiplication') {
+                    drawMultiplication(num1, num2);
+                } else if (currentMode === 'addition') {
+                    drawAddition(num1, num2);
+                } else if (currentMode === 'subtraction') {
+                    drawSubtraction(num1, num2);
+                }
+            }
+        };
+
+        window.addEventListener('resize', redrawGame);
+        
+        window.onload = () => {
+            updateCanvasSize();
+            showModeSelection(); 
+        };
+
+    </script>
+</body>
+</html>
